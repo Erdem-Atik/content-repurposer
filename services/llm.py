@@ -25,6 +25,17 @@ LANGUAGE_NAMES = {
     "pt": "Portuguese",
 }
 
+# Groq's free tier has a strict tokens-per-minute limit. Roughly 4 characters
+# per token, so we cap the transcript well below the limit to leave room for
+# the instructions and the model's own output tokens.
+MAX_TRANSCRIPT_CHARS = 24000  # ~6000 tokens, leaves headroom under the 12k TPM limit
+
+def truncate_transcript(transcript: str) -> tuple[str, bool]:
+    # Returns (possibly truncated transcript, whether truncation happened)
+    if len(transcript) <= MAX_TRANSCRIPT_CHARS:
+        return transcript, False
+    return transcript[:MAX_TRANSCRIPT_CHARS], True
+
 def detect_source_language(transcript: str) -> str:
     # Only use the first ~800 characters to detect language — this is
     # usually the host/narrator speaking, before any mixed-language
@@ -37,15 +48,20 @@ def detect_source_language(transcript: str) -> str:
     return LANGUAGE_NAMES.get(code, "English")
 
 async def generate_content(transcript: str) -> RepurposeResponse:
-    # Deterministically detect the dominant language ourselves, instead of
-    # asking the LLM to guess — this removes the inconsistency we saw
-    # between runs on multi-language interview-style videos
     source_language = detect_source_language(transcript)
+
+    # Truncate long transcripts to stay under Groq's per-minute token limit
+    transcript, was_truncated = truncate_transcript(transcript)
+    truncation_note = (
+        "\n\n(Note: this transcript was truncated due to length limits — "
+        "base your output on this partial content.)"
+        if was_truncated else ""
+    )
 
     try:
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            temperature=0,  # reduce randomness for more consistent output
+            temperature=0,
             tools=[{
                 "type": "function",
                 "function": {
@@ -58,12 +74,8 @@ async def generate_content(transcript: str) -> RepurposeResponse:
                 "role": "user",
                 "content": (
                     f"The transcript below is primarily in {source_language}. "
-                    f"You MUST write ALL output fields (caption, hashtags, thread, "
-                    f"summary, clip suggestions) in {source_language} ONLY. "
-                    f"Even if some parts of the transcript contain other languages "
-                    f"(e.g. quoted interviewees), ignore that for output language "
-                    f"purposes — always respond in {source_language}.\n\n"
-                    f"Transcript:\n{transcript}"
+                    f"You MUST write ALL output fields in {source_language} ONLY.\n\n"
+                    f"Transcript:{truncation_note}\n{transcript}"
                 )
             }]
         )
@@ -72,6 +84,13 @@ async def generate_content(transcript: str) -> RepurposeResponse:
             "Groq API günlük veya dakikalık istek limitine ulaşıldı. "
             "Lütfen birkaç dakika sonra tekrar deneyin."
         ) from exc
+    except groq.APIStatusError as exc:
+        if exc.status_code == 413:
+            raise RateLimitExceeded(
+                "Bu video çok uzun, Groq'un ücretsiz kotasının işleyebileceği "
+                "boyutu aşıyor. Daha kısa bir video ile tekrar deneyin."
+            ) from exc
+        raise
 
     tool_call = response.choices[0].message.tool_calls[0]
     return RepurposeResponse(**json.loads(tool_call.function.arguments))
@@ -101,3 +120,4 @@ async def answer_question(question: str, context_chunks: list[str]) -> str:
         ) from exc
 
     return response.choices[0].message.content
+

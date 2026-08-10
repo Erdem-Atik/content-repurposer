@@ -216,6 +216,22 @@
         <div id="clips-container" class="clip-list"></div>
       </article>
     </section>
+    <section id="ask-section" class="card" style="margin-top: 28px;" hidden>
+      <h2>Bu video hakkında soru sor</h2>
+      <div class="form-row">
+        <input id="question-input" type="text" placeholder="Örn: Bu videoda hangi konular geçiyor?" />
+        <button id="ask-button">Sor</button>
+      </div>
+      <div id="answer-box" style="margin-top: 16px; display: none;">
+        <p id="answer-text"></p>
+      </div>
+    </section>
+
+    <section id="history-section" class="card" style="margin-top: 28px;">
+      <h2>Geçmiş</h2>
+      <button id="load-history-button">Geçmişi Yükle</button>
+      <div id="history-list" style="margin-top: 16px;"></div>
+    </section>
   </main>
 
   <script>
@@ -298,7 +314,7 @@
 
       resultsSection.hidden = false;
     }
-
+    let currentVideoUrl = null;
     // Handle button click, send request, show loading, and handle errors
     button.addEventListener("click", async () => {
       clearStatus();
@@ -339,6 +355,8 @@
 
         setStatus("Content generated successfully.");
         displayResults(payload);
+        currentVideoUrl = youtubeUrl;
+        document.getElementById("ask-section").hidden = false;
 
         if (!response.ok) {
   const detail = payload.detail || payload.error || "Unknown error occurred.";
@@ -359,6 +377,90 @@
       } finally {
         button.disabled = false;
         button.textContent = "Generate";
+      }
+    });
+    // --- Ask a question about the currently loaded video ---
+    const askButton = document.getElementById("ask-button");
+    const questionInput = document.getElementById("question-input");
+    const answerBox = document.getElementById("answer-box");
+    const answerText = document.getElementById("answer-text");
+
+    askButton.addEventListener("click", async () => {
+      const question = questionInput.value.trim();
+      if (!question || !currentVideoUrl) return;
+
+      askButton.disabled = true;
+      askButton.textContent = "Düşünüyor…";
+      answerBox.style.display = "none";
+
+      try {
+        const response = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ youtube_url: currentVideoUrl, question }),
+        });
+
+        let payload;
+        try {
+          payload = await response.json();
+        } catch {
+          answerText.textContent = "Sunucudan geçersiz bir yanıt geldi.";
+          answerBox.style.display = "block";
+          return;
+        }
+
+        if (!response.ok) {
+          answerText.textContent = `Hata: ${payload.detail || "Bilinmeyen hata"}`;
+        } else {
+          answerText.textContent = payload.answer;
+        }
+        answerBox.style.display = "block";
+      } catch (error) {
+        answerText.textContent = `Ağ hatası: ${error.message}`;
+        answerBox.style.display = "block";
+      } finally {
+        askButton.disabled = false;
+        askButton.textContent = "Sor";
+      }
+    });
+
+    // --- Load and display repurpose history ---
+    const loadHistoryButton = document.getElementById("load-history-button");
+    const historyList = document.getElementById("history-list");
+
+    loadHistoryButton.addEventListener("click", async () => {
+      loadHistoryButton.disabled = true;
+      loadHistoryButton.textContent = "Yükleniyor…";
+      historyList.innerHTML = "";
+
+      try {
+        const response = await fetch("/history");
+        const items = await response.json();
+
+        if (!Array.isArray(items) || items.length === 0) {
+          historyList.innerHTML = "<p>Henüz kayıtlı geçmiş yok.</p>";
+          return;
+        }
+
+        items.forEach((item) => {
+          const entry = document.createElement("div");
+          entry.className = "clip-item";
+
+          const link = document.createElement("strong");
+          link.textContent = item.youtube_url;
+
+          const date = document.createElement("span");
+          date.textContent = new Date(item.created_at).toLocaleString("tr-TR");
+
+          entry.appendChild(link);
+          entry.appendChild(date);
+          historyList.appendChild(entry);
+        });
+      } catch (error) {
+        historyList.innerHTML = `<p>Geçmiş yüklenemedi: ${error.message}</p>`;
+      } finally {
+        loadHistoryButton.disabled = false;
+        loadHistoryButton.textContent = "Geçmişi Yükle";
       }
     });
   </script>
