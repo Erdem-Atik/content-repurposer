@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Content Repurposer</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      background: #eff3f8;
+      color: #0f172a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+    }
+
+    .panel {
+      width: min(100%, 980px);
+      background: #ffffff;
+      border-radius: 28px;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, 0.12);
+      padding: 32px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .panel h1 {
+      margin: 0;
+      font-size: clamp(2rem, 2.2vw, 2.6rem);
+      letter-spacing: -0.04em;
+    }
+
+    .panel p.subtitle {
+      margin: 12px 0 28px;
+      color: #475569;
+      max-width: 820px;
+      line-height: 1.7;
+    }
+
+    .form-row {
+      display: grid;
+      gap: 14px;
+    }
+
+    label {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 16px 18px;
+      border-radius: 18px;
+      border: 1px solid #cbd5e1;
+      font-size: 1rem;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #6366f1;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+    }
+
+    button {
+      width: fit-content;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 16px;
+      background: #4338ca;
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #3730a3;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 22px;
+      padding: 16px 18px;
+      border-radius: 18px;
+      background: #eef2ff;
+      color: #1e3a8a;
+      border: 1px solid #c7d2fe;
+      display: none;
+    }
+
+    .status.error {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+
+    .results {
+      margin-top: 28px;
+      display: grid;
+      gap: 22px;
+    }
+
+    .card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.08);
+    }
+
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      color: #111827;
+    }
+
+    .card p,
+    .card ol,
+    .card .clip-list {
+      margin: 0;
+      color: #334155;
+      line-height: 1.75;
+      font-size: 0.98rem;
+    }
+
+    ol {
+      padding-left: 20px;
+    }
+
+    .clip-item {
+      margin-bottom: 16px;
+      padding: 18px;
+      border-radius: 16px;
+      background: white;
+      border: 1px solid #e2e8f0;
+    }
+
+    .clip-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .clip-item strong {
+      display: block;
+      font-size: 0.98rem;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+
+    .clip-item span {
+      display: block;
+      color: #475569;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <h1>Content Repurposer</h1>
+    <p class="subtitle">
+      Paste a YouTube video URL and generate polished social copy, hashtags,
+      thread ideas, blog summary, and clip suggestions in one click.
+    </p>
+
+    <div class="form-row">
+      <label for="youtube-url">YouTube URL</label>
+      <input id="youtube-url" type="text" placeholder="https://www.youtube.com/watch?v=..." />
+
+      <button id="generate-button">Generate</button>
+      <div id="status-message" class="status" role="status"></div>
+    </div>
+
+    <section id="results" class="results" hidden>
+      <article class="card">
+        <h2>Instagram Caption</h2>
+        <p id="caption-text">—</p>
+      </article>
+
+      <article class="card">
+        <h2>Hashtags</h2>
+        <p id="hashtags-text">—</p>
+      </article>
+
+      <article class="card">
+        <h2>Twitter Thread</h2>
+        <ol id="thread-list"></ol>
+      </article>
+
+      <article class="card">
+        <h2>Blog Summary</h2>
+        <p id="summary-text">—</p>
+      </article>
+
+      <article class="card">
+        <h2>Clip Suggestions</h2>
+        <div id="clips-container" class="clip-list"></div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const button = document.getElementById("generate-button");
+    const urlInput = document.getElementById("youtube-url");
+    const statusMessage = document.getElementById("status-message");
+    const resultsSection = document.getElementById("results");
+    const captionText = document.getElementById("caption-text");
+    const hashtagsText = document.getElementById("hashtags-text");
+    const threadList = document.getElementById("thread-list");
+    const summaryText = document.getElementById("summary-text");
+    const clipsContainer = document.getElementById("clips-container");
+
+    // Set status text and style; hide when empty
+    function setStatus(message, isError = false) {
+      statusMessage.textContent = message;
+      statusMessage.className = isError ? "status error" : "status";
+      statusMessage.style.display = "block";
+    }
+
+    // Hide the status and reset result blocks
+    function clearStatus() {
+      statusMessage.textContent = "";
+      statusMessage.style.display = "none";
+      statusMessage.className = "status";
+    }
+
+    // Clear previously displayed results
+    function clearResults() {
+      resultsSection.hidden = true;
+      captionText.textContent = "—";
+      hashtagsText.textContent = "—";
+      summaryText.textContent = "—";
+      threadList.innerHTML = "";
+      clipsContainer.innerHTML = "";
+    }
+
+    // Render API response values into page sections
+    function displayResults(data) {
+      captionText.textContent = data.instagram_caption || "No caption returned.";
+      hashtagsText.textContent = data.hashtags || "No hashtags returned.";
+      summaryText.textContent = data.blog_summary || "No summary returned.";
+
+      const threadItems = Array.isArray(data.twitter_thread) ? data.twitter_thread : [];
+      threadList.innerHTML = "";
+      if (threadItems.length > 0) {
+        threadItems.forEach((line) => {
+          const item = document.createElement("li");
+          item.textContent = line;
+          threadList.appendChild(item);
+        });
+      } else {
+        const item = document.createElement("li");
+        item.textContent = "No thread data available.";
+        threadList.appendChild(item);
+      }
+
+      clipsContainer.innerHTML = "";
+      const clipItems = Array.isArray(data.clip_suggestions) ? data.clip_suggestions : [];
+      if (clipItems.length > 0) {
+        clipItems.forEach((clip) => {
+          const clipBlock = document.createElement("div");
+          clipBlock.className = "clip-item";
+
+          const timeEl = document.createElement("strong");
+          timeEl.textContent = clip.timestamp ? `Timestamp: ${clip.timestamp}` : "Timestamp: unknown";
+
+          const reasonEl = document.createElement("span");
+          reasonEl.textContent = clip.reason || "No reason provided.";
+
+          clipBlock.appendChild(timeEl);
+          clipBlock.appendChild(reasonEl);
+          clipsContainer.appendChild(clipBlock);
+        });
+      } else {
+        const empty = document.createElement("p");
+        empty.textContent = "No clip suggestions available.";
+        clipsContainer.appendChild(empty);
+      }
+
+      resultsSection.hidden = false;
+    }
+
+    // Handle button click, send request, show loading, and handle errors
+    button.addEventListener("click", async () => {
+      clearStatus();
+      clearResults();
+
+      const youtubeUrl = urlInput.value.trim();
+      if (!youtubeUrl) {
+        setStatus("Please enter a YouTube URL before generating content.", true);
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Generating…";
+      setStatus("Generating content, please wait...");
+
+      try {
+        const response = await fetch("/repurpose", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ youtube_url: youtubeUrl }),
+        });
+
+        let payload;
+        try {
+        payload = await response.json();
+        } catch {
+        setStatus("Sunucudan geçersiz bir yanıt geldi. Lütfen tekrar deneyin.", true);
+        return;
+}
+
+        if (!response.ok) {
+          const detail = payload.detail || payload.error || "Unknown error occurred.";
+          setStatus(`Request failed: ${detail}`, true);
+          return;
+        }
+
+        setStatus("Content generated successfully.");
+        displayResults(payload);
+
+        if (!response.ok) {
+  const detail = payload.detail || payload.error || "Unknown error occurred.";
+
+        if (response.status === 429) {
+            setStatus(
+            "⏳ Şu anda çok fazla istek yapıldı, API limiti doldu. Lütfen birkaç dakika sonra tekrar deneyin.",
+            true
+            );
+        } else {
+            setStatus(`Request failed: ${detail}`, true);
+        }
+        return;
+        }
+
+      } catch (error) {
+        setStatus(`Network error: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+        button.textContent = "Generate";
+      }
+    });
+  </script>
+</body>
+</html>

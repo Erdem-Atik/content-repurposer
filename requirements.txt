@@ -5,3 +5,6 @@ youtube-transcript-api
 python-dotenv
 pydantic
 groq
+langdetect
+sqlalchemy
+chromadb

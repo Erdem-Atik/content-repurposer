@@ -15,3 +15,11 @@ class RepurposeResponse(BaseModel):
     twitter_thread: List[str]
     blog_summary: str
     clip_suggestions: List[ClipSuggestion]
+
+class AskRequest(BaseModel):
+    youtube_url: str
+    question: str
+    
+class AskResponse(BaseModel):
+    answer: str
+    sources: List[str]

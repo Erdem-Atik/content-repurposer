@@ -8,13 +8,17 @@ from youtube_transcript_api._errors import (
     RequestBlocked,
 )
 
-async def get_transcript(youtube_url: str) -> str:
-    # Extract the 11-character video ID from various YouTube URL formats
+def extract_video_id(youtube_url: str) -> str:
+    # Extract the 11-character video ID — now reusable outside this file too
     match = re.search(r"(?:v=|youtu\.be/)([a-zA-Z0-9_-]{11})", youtube_url)
     if not match:
         raise ValueError("Invalid YouTube URL")
+    return match.group(1)
 
-    video_id = match.group(1)
+
+async def get_transcript(youtube_url: str) -> str:
+    video_id = extract_video_id(youtube_url)
+
 
     try:
         ytt_api = YouTubeTranscriptApi()
@@ -52,6 +56,7 @@ async def get_transcript(youtube_url: str) -> str:
 
         fetched_transcript = transcript.fetch()
         full_text = " ".join([snippet.text for snippet in fetched_transcript])
+        print(f"[DEBUG] Selected language: {transcript.language_code}, first 200 chars: {full_text[:200]}")
         return full_text
 
     except TranscriptsDisabled as exc:
